@@ -8,6 +8,7 @@ Then call mb.build().
 """
 
 import objc
+import traceback
 from AppKit import (
     NSStatusBar,
     NSVariableStatusItemLength,
@@ -81,7 +82,10 @@ class MenuBarController(NSObject):
 
     def openPreferences_(self, sender):
         if getattr(self, "_on_prefs", None):
-            self._on_prefs()
+            try:
+                self._on_prefs()
+            except Exception:
+                traceback.print_exc()
 
     def quit_(self, sender):
         if getattr(self, "_on_quit", None):

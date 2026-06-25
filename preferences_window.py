@@ -43,7 +43,7 @@ STYLES = [
 ]
 SCREENS = [("all", "All screens"), ("cursor", "Screen with cursor"), ("main", "Main screen")]
 SOUNDS = ["Glass", "Ping", "Hero", "Submarine", "Funk", "Blow", "Bottle", "Pop", "Sosumi", "Tink", "Basso"]
-THROTTLE = [("No limit", 0), ("Max 1 / 2s", 2), ("Max 1 / 5s", 5), ("Max 1 / 15s", 15), ("Max 1 / 60s", 60)]
+THROTTLE = [(0, "No limit"), (2, "Max 1 / 2s"), (5, "Max 1 / 5s"), (15, "Max 1 / 15s"), (60, "Max 1 / 60s")]
 
 TAB_W, TAB_H = 452, 320
 
