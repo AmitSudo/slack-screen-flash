@@ -36,10 +36,15 @@ DEFAULTS = {
     },
     "filters": {
         "triggers": {"dm": True, "mpim": True, "mention": True, "broadcast": False},
-        "vip_user_ids": [],        # always flash from these users (even without mention)
-        "mute_user_ids": [],       # never flash from these users
-        "mute_channel_ids": [],    # never flash in these channels
         "keywords": [],            # flash when message text contains any of these
+        # Names entered in the UI (resolved to IDs at runtime via the Slack directory):
+        "vip_names": [],           # always flash from these people (even without mention)
+        "mute_names": [],          # never flash from these people
+        "mute_channel_names": [],  # never flash in these channels
+        # Resolved at runtime from the names above (used by the message filter):
+        "vip_user_ids": [],
+        "mute_user_ids": [],
+        "mute_channel_ids": [],
     },
 }
 
@@ -90,6 +95,10 @@ class Settings:
         return node
 
     def set(self, value, *path):
+        # NOTE: the message filter reads these values from the socket background thread
+        # while the main thread writes them here. This is safe ONLY because we always
+        # ASSIGN a fresh value (swap), never mutate a contained list/dict in place.
+        # Keep it that way (don't do e.g. data["filters"]["keywords"].append(...)).
         node = self._data
         for key in path[:-1]:
             node = node.setdefault(key, {})

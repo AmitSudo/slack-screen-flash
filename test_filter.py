@@ -31,16 +31,72 @@ CASES = [
 ]
 
 
+class FakeSettings:
+    def __init__(self, data):
+        self._d = data
+
+    def get(self, *path, default=None):
+        node = self._d
+        for k in path:
+            if isinstance(node, dict) and k in node:
+                node = node[k]
+            else:
+                return default
+        return node
+
+    @property
+    def data(self):
+        return self._d
+
+
+SETTINGS = FakeSettings({
+    "filters": {
+        "triggers": {"dm": True, "mpim": True, "mention": True, "broadcast": False},
+        "keywords": ["deploy"],
+        "vip_user_ids": ["U_VIP"],
+        "mute_user_ids": ["U_MUTE"],
+        "mute_channel_ids": ["C_MUTE"],
+    }
+})
+
+SETTINGS_DM_OFF = FakeSettings({
+    "filters": {
+        "triggers": {"dm": False, "mpim": True, "mention": True, "broadcast": True},
+        "vip_user_ids": ["U_VIP"],
+        "keywords": ["urgent"],
+    }
+})
+
+CASES_S = [
+    ("keyword in channel (no mention)", {"type": "message", "channel_type": "channel", "user": OTHER, "text": "time to deploy"}, SETTINGS, True),
+    ("VIP in channel (no mention)", {"type": "message", "channel_type": "channel", "user": "U_VIP", "text": "hi"}, SETTINGS, True),
+    ("muted person in DM", {"type": "message", "channel_type": "im", "user": "U_MUTE", "text": "hey"}, SETTINGS, False),
+    ("muted channel with mention", {"type": "message", "channel_type": "channel", "channel": "C_MUTE", "user": OTHER, "text": f"<@{ME}>"}, SETTINGS, False),
+    ("plain channel msg, no trigger", {"type": "message", "channel_type": "channel", "user": OTHER, "text": "hello"}, SETTINGS, False),
+    ("DM with dm trigger off", {"type": "message", "channel_type": "im", "user": OTHER, "text": "hi"}, SETTINGS_DM_OFF, False),
+    ("VIP in DM even with dm off", {"type": "message", "channel_type": "im", "user": "U_VIP", "text": "hi"}, SETTINGS_DM_OFF, True),
+    ("keyword in DM even with dm off", {"type": "message", "channel_type": "im", "user": OTHER, "text": "urgent please"}, SETTINGS_DM_OFF, True),
+    ("broadcast with broadcast on", {"type": "message", "channel_type": "channel", "user": OTHER, "text": "<!channel> standup"}, SETTINGS_DM_OFF, True),
+    ("mention with mention on", {"type": "message", "channel_type": "channel", "user": OTHER, "text": f"<@{ME}> ping"}, SETTINGS, True),
+]
+
+
 def run():
-    passed = 0
+    passed = total = 0
     for desc, event, expected in CASES:
         got = should_flash(event, ME)
         ok = got == expected
         passed += ok
-        status = "✅" if ok else "❌"
-        print(f"{status} {desc}: expected={expected} got={got}")
-    print(f"\n{passed}/{len(CASES)} passed")
-    return 0 if passed == len(CASES) else 1
+        total += 1
+        print(f"{'✅' if ok else '❌'} {desc}: expected={expected} got={got}")
+    for desc, event, st, expected in CASES_S:
+        got = should_flash(event, ME, st)
+        ok = got == expected
+        passed += ok
+        total += 1
+        print(f"{'✅' if ok else '❌'} [settings] {desc}: expected={expected} got={got}")
+    print(f"\n{passed}/{total} passed")
+    return 0 if passed == total else 1
 
 
 if __name__ == "__main__":

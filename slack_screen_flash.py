@@ -11,6 +11,7 @@ Architecture:
 import datetime
 import os
 import sys
+import threading
 import time
 
 from AppKit import (
@@ -19,6 +20,8 @@ from AppKit import (
     NSApplicationActivationPolicyAccessory,
     NSSound,
     NSWorkspace,
+    NSWorkspaceDidActivateApplicationNotification,
+    NSWorkspaceApplicationKey,
 )
 from Foundation import (
     NSObject,
@@ -34,6 +37,7 @@ from slack_sdk.web import WebClient
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.socket_mode.response import SocketModeResponse
+from slack_sdk.errors import SlackApiError
 
 import config
 import message_filter
@@ -61,20 +65,104 @@ class _AppDelegate(NSObject):
             except Exception:
                 pass
 
+    def appActivated_(self, note):
+        # Clear a sticky overlay as soon as Slack comes to the foreground.
+        info = note.userInfo()
+        app = info.objectForKey_(NSWorkspaceApplicationKey) if info else None
+        if app is not None and app.bundleIdentifier() == SLACK_BUNDLE_ID:
+            flash.clear_sticky()
+
 
 def _slack_is_frontmost():
     app = NSWorkspace.sharedWorkspace().frontmostApplication()
     return app is not None and app.bundleIdentifier() == SLACK_BUNDLE_ID
 
 
-def _play_sound(sound_cfg):
-    name = sound_cfg.get("name") or "Glass"
+def _in_quiet_hours(qh):
+    if not qh or not qh.get("enabled"):
+        return False
+    try:
+        sh, sm = (int(x) for x in qh.get("start", "22:00").split(":"))
+        eh, em = (int(x) for x in qh.get("end", "08:00").split(":"))
+        now = datetime.datetime.now().time()
+        start, end = datetime.time(sh, sm), datetime.time(eh, em)
+    except Exception:
+        return False
+    if start <= end:
+        return start <= now <= end
+    return now >= start or now <= end  # overnight wrap (e.g. 22:00 -> 08:00)
+
+
+def _play_sound(sound_cfg, is_mention=False):
+    # A distinct, more prominent sound for @-mentions when enabled.
+    if is_mention and sound_cfg.get("different_for_mention"):
+        name = "Hero"
+    else:
+        name = sound_cfg.get("name") or "Glass"
     snd = NSSound.soundNamed_(name)
     if snd is None:
         return
     snd.setVolume_(float(sound_cfg.get("volume", 0.7)))
     snd.stop()  # allow rapid re-triggering
     snd.play()
+
+
+def build_directory(web):
+    """Build name->id maps for users and channels (needs users:read / channels:read /
+    groups:read). Degrades gracefully (returns what it can) if scopes are missing."""
+    users, channels = {}, {}
+    try:
+        cursor = None
+        while True:
+            r = web.users_list(limit=200, cursor=cursor)
+            for m in r.get("members", []):
+                if m.get("deleted") or m.get("is_bot"):
+                    continue
+                prof = m.get("profile", {}) or {}
+                for key in (m.get("name"), prof.get("display_name"), prof.get("real_name"), m.get("real_name")):
+                    if key:
+                        users[key.lower()] = m["id"]
+            cursor = (r.get("response_metadata") or {}).get("next_cursor")
+            if not cursor:
+                break
+    except SlackApiError as e:
+        print(f"⚠️  Can't load users for VIP/mute-by-name (needs users:read — reinstall app): "
+              f"{e.response.get('error', e)}")
+    except Exception as e:
+        print(f"⚠️  users.list error: {e}")
+    try:
+        cursor = None
+        while True:
+            r = web.conversations_list(types="public_channel,private_channel", limit=200, cursor=cursor)
+            for c in r.get("channels", []):
+                if c.get("name"):
+                    channels[c["name"].lower()] = c["id"]
+            cursor = (r.get("response_metadata") or {}).get("next_cursor")
+            if not cursor:
+                break
+    except SlackApiError as e:
+        print(f"⚠️  Can't load channels for mute-by-channel (needs channels:read/groups:read — "
+              f"reinstall app): {e.response.get('error', e)}")
+    except Exception as e:
+        print(f"⚠️  conversations.list error: {e}")
+    return users, channels
+
+
+def resolve_filters(settings, users, channels):
+    """Resolve the name lists from settings into the *_ids lists the filter uses."""
+    fl = settings.data["filters"]
+
+    def to_ids(names, mapping):
+        out = []
+        for n in names or []:
+            key = n.strip().lstrip("@#").lower()
+            if key in mapping:
+                out.append(mapping[key])
+        return out
+
+    settings.set(to_ids(fl.get("vip_names"), users), "filters", "vip_user_ids")
+    settings.set(to_ids(fl.get("mute_names"), users), "filters", "mute_user_ids")
+    settings.set(to_ids(fl.get("mute_channel_names"), channels), "filters", "mute_channel_ids")
 
 
 def main():
@@ -89,18 +177,22 @@ def main():
     print("   Listening — click the ⚡ in the menu bar for settings. (Ctrl+C to exit)")
 
     # --- notification (runs on the Cocoa main thread) ---
-    def do_flash(is_mention=False):
+    def do_flash(is_mention=False, test=False):
         ap = settings.data["appearance"]
         color = ap.get("color_mention") if (is_mention and ap.get("color_mention")) else ap.get("color")
-        flash.flash(
+        style = ap.get("style", "flash")
+        flash.notify(
+            style=style,
             color=color,
-            peak=ap.get("intensity", 0.55),
+            intensity=ap.get("intensity", 0.55),
             fade=ap.get("fade", 0.45),
             screens=ap.get("screens", "all"),
+            # in a test, auto-clear a sticky overlay so it doesn't get left on screen
+            sticky_auto_clear=3.0 if (test and style == "sticky") else None,
         )
         snd = settings.data["sound"]
         if snd.get("enabled"):
-            _play_sound(snd)
+            _play_sound(snd, is_mention)
 
     def emit_notification(is_mention):
         now = time.time()
@@ -108,6 +200,8 @@ def main():
             return
         snooze_until = settings.get("smart", "snooze_until")
         if snooze_until and now < snooze_until:
+            return
+        if _in_quiet_hours(settings.get("smart", "quiet_hours", default={})):
             return
         if settings.get("smart", "skip_when_slack_focused") and _slack_is_frontmost():
             return
@@ -127,12 +221,28 @@ def main():
         if req.retry_attempt:
             return
         event = req.payload.get("event", {})
-        if message_filter.should_flash(event, my_user_id):
-            is_mention = event.get("channel_type") in ("channel", "group")
+        if message_filter.should_flash(event, my_user_id, settings):
+            # a real @-mention is the literal "<@my_id>" in the text (drives mention color/sound)
+            is_mention = message_filter._is_mention(event.get("text") or "", my_user_id)
             AppHelper.callAfter(lambda: emit_notification(is_mention))
 
     client.socket_mode_request_listeners.append(process)
     client.connect()
+
+    # Resolve VIP/mute names -> IDs. The directory fetch can be slow, so do it on a
+    # background thread; re-resolve from the cached directory whenever settings change.
+    def _reresolve(_data=None):
+        d = runtime.get("directory", {})
+        resolve_filters(settings, d.get("users", {}), d.get("channels", {}))
+
+    settings.on_change(_reresolve)
+
+    def _load_directory():
+        users, channels = build_directory(web)
+        runtime["directory"] = {"users": users, "channels": channels}  # atomic single-key swap
+        AppHelper.callAfter(_reresolve)
+
+    threading.Thread(target=_load_directory, daemon=True).start()
 
     # --- Cocoa app + UI on the main thread ---
     app = NSApplication.sharedApplication()
@@ -147,10 +257,15 @@ def main():
     delegate = _AppDelegate.alloc().init()
     app.setDelegate_(delegate)
 
+    # clear a sticky overlay when Slack is brought to the foreground
+    NSWorkspace.sharedWorkspace().notificationCenter().addObserver_selector_name_object_(
+        delegate, "appActivated:", NSWorkspaceDidActivateApplicationNotification, None
+    )
+
     # preferences window controller (Test flash bypasses gating)
     prefs = PreferencesController.alloc().init()
     prefs._settings = settings
-    prefs._test_cb = lambda: do_flash(False)
+    prefs._test_cb = lambda: do_flash(False, test=True)
 
     def do_snooze(mins):
         if mins is None:
@@ -168,7 +283,7 @@ def main():
     # menu bar
     mb = MenuBarController.alloc().init()
     mb._settings = settings
-    mb._on_test = lambda: do_flash(False)
+    mb._on_test = lambda: do_flash(False, test=True)
     mb._on_pause_toggle = lambda paused: runtime.__setitem__("paused", paused)
     mb._on_snooze = do_snooze
     mb._on_prefs = prefs.show
