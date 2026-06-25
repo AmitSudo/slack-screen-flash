@@ -19,6 +19,7 @@ from AppKit import (
     NSWindow,
     NSScreen,
     NSColor,
+    NSEvent,
     NSWindowStyleMaskBorderless,
     NSBackingStoreBuffered,
     NSScreenSaverWindowLevel,
@@ -71,12 +72,31 @@ def _close(wins):
             _live_windows.remove(w)
 
 
-def flash(color=None, peak=PEAK_ALPHA, hold=HOLD, fade=FADE_DURATION):
-    """Flashes on all screens. Must run on the main thread."""
+def _screens_for(mode):
+    """Resolve a screens mode string to a list of NSScreen objects."""
+    screens = list(NSScreen.screens())
+    if not screens:
+        return []
+    if mode == "main":
+        main = NSScreen.mainScreen()
+        return [main] if main else screens
+    if mode == "cursor":
+        loc = NSEvent.mouseLocation()
+        for s in screens:
+            f = s.frame()
+            if (f.origin.x <= loc.x <= f.origin.x + f.size.width
+                    and f.origin.y <= loc.y <= f.origin.y + f.size.height):
+                return [s]
+        return [NSScreen.mainScreen() or screens[0]]
+    return screens  # "all"
+
+
+def flash(color=None, peak=PEAK_ALPHA, hold=HOLD, fade=FADE_DURATION, screens="all"):
+    """Flashes on the selected screens. Must run on the main thread."""
     ns_color = _make_color(color if color is not None else DEFAULT_COLOR)
 
     wins = []
-    for screen in NSScreen.screens():
+    for screen in _screens_for(screens):
         win = _make_window(screen.frame(), ns_color)
         win.orderFrontRegardless()
         win.setAlphaValue_(peak)

@@ -11,6 +11,9 @@ oauth_config:
       - mpim:history      # message.mpim (group DMs)
       - channels:history  # message.channels (public channels)
       - groups:history    # message.groups   (private channels)
+      - users:read        # resolve names <-> IDs for VIP / mute lists
+      - channels:read     # resolve public channel names for mute-by-channel
+      - groups:read       # resolve private channel names for mute-by-channel
 settings:
   event_subscriptions:
     user_events:
