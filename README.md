@@ -83,16 +83,9 @@ The preferences window has four tabs:
 | **Appearance** | style (flash / edge glow / corner banner / sticky-until-opened), color, intensity, which screens |
 | **Sound** | on/off, sound, volume, distinct sound for @-mentions |
 | **Notify** | skip when Slack is focused, quiet hours, snooze, throttle |
-| **Filters** | triggers (DMs / groups / mentions / @here·@channel), keywords, VIP people, mute people/channels |
+| **Filters** | triggers (DMs / groups / mentions / @here·@channel), keywords |
 
 Settings save to `settings.json` (git-ignored) and apply immediately.
-
-### Name-based VIP / mute (needs extra scopes)
-
-Flagging **VIP / mute by name** resolves names → IDs via the Slack directory, which needs
-`users:read` (plus `channels:read` / `groups:read` for channels). These are already in the
-manifest — after creating/updating the app, **reinstall** it and refresh `SLACK_USER_TOKEN`.
-Keywords and the trigger toggles work without these scopes.
 
 ---
 
@@ -137,8 +130,6 @@ Preview the flash without Slack: `./venv/bin/python test_flash.py`
   or ⌘-drag menu bar items to free space.
 - **No flash:** grant Screen Recording / Accessibility to your terminal/Python under
   System Settings → Privacy & Security, then restart.
-- **VIP/mute by name does nothing:** reinstall the app so the directory scopes
-  (`users:read` etc.) are granted, then refresh `SLACK_USER_TOKEN`.
 - **No events arrive:** confirm the app is installed, Socket Mode is on, and the user scopes
   were approved (`channels:history`/`groups:history` are required for channel mentions).
 

@@ -53,31 +53,23 @@ SETTINGS = FakeSettings({
     "filters": {
         "triggers": {"dm": True, "mpim": True, "mention": True, "broadcast": False},
         "keywords": ["deploy"],
-        "vip_user_ids": ["U_VIP"],
-        "mute_user_ids": ["U_MUTE"],
-        "mute_channel_ids": ["C_MUTE"],
     }
 })
 
 SETTINGS_DM_OFF = FakeSettings({
     "filters": {
         "triggers": {"dm": False, "mpim": True, "mention": True, "broadcast": True},
-        "vip_user_ids": ["U_VIP"],
         "keywords": ["urgent"],
     }
 })
 
 CASES_S = [
     ("keyword in channel (no mention)", {"type": "message", "channel_type": "channel", "user": OTHER, "text": "time to deploy"}, SETTINGS, True),
-    ("VIP in channel (no mention)", {"type": "message", "channel_type": "channel", "user": "U_VIP", "text": "hi"}, SETTINGS, True),
-    ("muted person in DM", {"type": "message", "channel_type": "im", "user": "U_MUTE", "text": "hey"}, SETTINGS, False),
-    ("muted channel with mention", {"type": "message", "channel_type": "channel", "channel": "C_MUTE", "user": OTHER, "text": f"<@{ME}>"}, SETTINGS, False),
     ("plain channel msg, no trigger", {"type": "message", "channel_type": "channel", "user": OTHER, "text": "hello"}, SETTINGS, False),
+    ("channel mention with mention on", {"type": "message", "channel_type": "channel", "user": OTHER, "text": f"<@{ME}> ping"}, SETTINGS, True),
     ("DM with dm trigger off", {"type": "message", "channel_type": "im", "user": OTHER, "text": "hi"}, SETTINGS_DM_OFF, False),
-    ("VIP in DM even with dm off", {"type": "message", "channel_type": "im", "user": "U_VIP", "text": "hi"}, SETTINGS_DM_OFF, True),
-    ("keyword in DM even with dm off", {"type": "message", "channel_type": "im", "user": OTHER, "text": "urgent please"}, SETTINGS_DM_OFF, True),
+    ("keyword flashes even with dm off", {"type": "message", "channel_type": "im", "user": OTHER, "text": "urgent please"}, SETTINGS_DM_OFF, True),
     ("broadcast with broadcast on", {"type": "message", "channel_type": "channel", "user": OTHER, "text": "<!channel> standup"}, SETTINGS_DM_OFF, True),
-    ("mention with mention on", {"type": "message", "channel_type": "channel", "user": OTHER, "text": f"<@{ME}> ping"}, SETTINGS, True),
 ]
 
 

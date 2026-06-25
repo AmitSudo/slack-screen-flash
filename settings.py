@@ -37,14 +37,6 @@ DEFAULTS = {
     "filters": {
         "triggers": {"dm": True, "mpim": True, "mention": True, "broadcast": False},
         "keywords": [],            # flash when message text contains any of these
-        # Names entered in the UI (resolved to IDs at runtime via the Slack directory):
-        "vip_names": [],           # always flash from these people (even without mention)
-        "mute_names": [],          # never flash from these people
-        "mute_channel_names": [],  # never flash in these channels
-        # Resolved at runtime from the names above (used by the message filter):
-        "vip_user_ids": [],
-        "mute_user_ids": [],
-        "mute_channel_ids": [],
     },
 }
 

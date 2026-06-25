@@ -11,7 +11,6 @@ Architecture:
 import datetime
 import os
 import sys
-import threading
 import time
 
 from AppKit import (
@@ -37,7 +36,6 @@ from slack_sdk.web import WebClient
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.socket_mode.response import SocketModeResponse
-from slack_sdk.errors import SlackApiError
 
 import config
 import message_filter
@@ -107,64 +105,6 @@ def _play_sound(sound_cfg, is_mention=False):
     snd.play()
 
 
-def build_directory(web):
-    """Build name->id maps for users and channels (needs users:read / channels:read /
-    groups:read). Degrades gracefully (returns what it can) if scopes are missing."""
-    users, channels = {}, {}
-    try:
-        cursor = None
-        while True:
-            r = web.users_list(limit=200, cursor=cursor)
-            for m in r.get("members", []):
-                if m.get("deleted") or m.get("is_bot"):
-                    continue
-                prof = m.get("profile", {}) or {}
-                for key in (m.get("name"), prof.get("display_name"), prof.get("real_name"), m.get("real_name")):
-                    if key:
-                        users[key.lower()] = m["id"]
-            cursor = (r.get("response_metadata") or {}).get("next_cursor")
-            if not cursor:
-                break
-    except SlackApiError as e:
-        print(f"⚠️  Can't load users for VIP/mute-by-name (needs users:read — reinstall app): "
-              f"{e.response.get('error', e)}")
-    except Exception as e:
-        print(f"⚠️  users.list error: {e}")
-    try:
-        cursor = None
-        while True:
-            r = web.conversations_list(types="public_channel,private_channel", limit=200, cursor=cursor)
-            for c in r.get("channels", []):
-                if c.get("name"):
-                    channels[c["name"].lower()] = c["id"]
-            cursor = (r.get("response_metadata") or {}).get("next_cursor")
-            if not cursor:
-                break
-    except SlackApiError as e:
-        print(f"⚠️  Can't load channels for mute-by-channel (needs channels:read/groups:read — "
-              f"reinstall app): {e.response.get('error', e)}")
-    except Exception as e:
-        print(f"⚠️  conversations.list error: {e}")
-    return users, channels
-
-
-def resolve_filters(settings, users, channels):
-    """Resolve the name lists from settings into the *_ids lists the filter uses."""
-    fl = settings.data["filters"]
-
-    def to_ids(names, mapping):
-        out = []
-        for n in names or []:
-            key = n.strip().lstrip("@#").lower()
-            if key in mapping:
-                out.append(mapping[key])
-        return out
-
-    settings.set(to_ids(fl.get("vip_names"), users), "filters", "vip_user_ids")
-    settings.set(to_ids(fl.get("mute_names"), users), "filters", "mute_user_ids")
-    settings.set(to_ids(fl.get("mute_channel_names"), channels), "filters", "mute_channel_ids")
-
-
 def main():
     app_token, user_token = config.load_tokens()
     settings = Settings()
@@ -228,21 +168,6 @@ def main():
 
     client.socket_mode_request_listeners.append(process)
     client.connect()
-
-    # Resolve VIP/mute names -> IDs. The directory fetch can be slow, so do it on a
-    # background thread; re-resolve from the cached directory whenever settings change.
-    def _reresolve(_data=None):
-        d = runtime.get("directory", {})
-        resolve_filters(settings, d.get("users", {}), d.get("channels", {}))
-
-    settings.on_change(_reresolve)
-
-    def _load_directory():
-        users, channels = build_directory(web)
-        runtime["directory"] = {"users": users, "channels": channels}  # atomic single-key swap
-        AppHelper.callAfter(_reresolve)
-
-    threading.Thread(target=_load_directory, daemon=True).start()
 
     # --- Cocoa app + UI on the main thread ---
     app = NSApplication.sharedApplication()

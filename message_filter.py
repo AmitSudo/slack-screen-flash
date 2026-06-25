@@ -83,23 +83,10 @@ def should_flash(event: dict, my_user_id: str, settings=None) -> bool:
     # --- settings-aware filtering ---
     flt = settings.get("filters", default={}) or {}
     triggers = flt.get("triggers", {}) or {}
-    mute_users = set(flt.get("mute_user_ids", []) or [])
-    mute_channels = set(flt.get("mute_channel_ids", []) or [])
-    vip = set(flt.get("vip_user_ids", []) or [])
     keywords = [k.lower() for k in (flt.get("keywords", []) or []) if k]
 
-    # mute overrides everything
-    if author in mute_users:
-        return False
-    if event.get("channel") in mute_channels:
-        return False
-
-    has_keyword = any(k in text.lower() for k in keywords)
-
-    # VIP and keyword always flash — anywhere, regardless of the trigger toggles.
-    if author in vip:
-        return True
-    if has_keyword:
+    # A configured keyword always flashes, anywhere.
+    if any(k in text.lower() for k in keywords):
         return True
 
     # DM and group-DM: governed by their trigger toggles (they're inherently personal).

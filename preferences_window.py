@@ -211,17 +211,9 @@ class PreferencesController(NSObject):
         triggers_row.setOrientation_(NSUserInterfaceLayoutOrientationHorizontal)
         triggers_row.setSpacing_(6)
         self._keywords = _text_field(300)
-        self._vip = _text_field(300)
-        self._mute_people = _text_field(300)
-        self._mute_channels = _text_field(300)
         tabview.addTabViewItem_(_tab("Filters", _section([
             triggers_row,
             _row("Keywords (comma-sep)", self._keywords, 130),
-            _row("VIP people", self._vip, 130),
-            _row("Mute people", self._mute_people, 130),
-            _row("Mute channels", self._mute_channels, 130),
-            _label("People/channel names need the directory scopes (reinstall).",
-                   secondary=True, size=11),
         ])))
 
         content.addSubview_(tabview)
@@ -270,9 +262,6 @@ class PreferencesController(NSObject):
         self._t_mention.setState_(_state(tg.get("mention", True)))
         self._t_broadcast.setState_(_state(tg.get("broadcast", False)))
         self._keywords.setStringValue_(_csv(fl.get("keywords")))
-        self._vip.setStringValue_(_csv(fl.get("vip_names")))
-        self._mute_people.setStringValue_(_csv(fl.get("mute_names")))
-        self._mute_channels.setStringValue_(_csv(fl.get("mute_channel_names")))
 
     def _read_controls(self):
         s = self._settings
@@ -301,9 +290,6 @@ class PreferencesController(NSObject):
         s.set(self._t_mention.state() == NSControlStateValueOn, "filters", "triggers", "mention")
         s.set(self._t_broadcast.state() == NSControlStateValueOn, "filters", "triggers", "broadcast")
         s.set(_parse_csv(self._keywords.stringValue()), "filters", "keywords")
-        s.set(_parse_csv(self._vip.stringValue()), "filters", "vip_names")
-        s.set(_parse_csv(self._mute_people.stringValue()), "filters", "mute_names")
-        s.set(_parse_csv(self._mute_channels.stringValue()), "filters", "mute_channel_names")
 
     # --- actions ---
     def save_(self, sender):
