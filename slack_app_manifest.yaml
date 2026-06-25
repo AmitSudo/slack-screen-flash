@@ -1,0 +1,34 @@
+_metadata:
+  major_version: 1
+display_information:
+  name: Screen Flash
+  description: Flashes the local screen on Slack DMs and @-mentions
+  background_color: "#1264a3"
+oauth_config:
+  scopes:
+    user:
+      - im:history        # message.im   (1:1 direct messages)
+      - mpim:history      # message.mpim (group DMs)
+      - channels:history  # message.channels (public channels)
+      - groups:history    # message.groups   (private channels)
+settings:
+  event_subscriptions:
+    user_events:
+      - message.im
+      - message.mpim
+      - message.channels
+      - message.groups
+    # Note: no request_url — Socket Mode replaces it (Slack does not allow both).
+  socket_mode_enabled: true
+  org_deploy_enabled: false
+  token_rotation_enabled: false
+
+# ---- After creating the app from the manifest, you must do the following manually (not possible via manifest): ----
+# 1) Basic Information > App-Level Tokens > Generate Token and Scopes:
+#    Add the scope `connections:write`  ->  copy the xapp-...  (this is the SLACK_APP_TOKEN)
+# 2) Install App to Workspace; approve the four User scopes  ->
+#    copy the User OAuth Token xoxp-...  (this is the SLACK_USER_TOKEN)
+#
+# If you only care about DMs (without channel mentions): remove channels:history + groups:history
+# and message.channels + message.groups (these scopes stream all of your channel
+# traffic to the local listener, even though it is filtered on your side).
